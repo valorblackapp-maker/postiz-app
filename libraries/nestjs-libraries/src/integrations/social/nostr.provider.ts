@@ -8,6 +8,7 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import dayjs from 'dayjs';
 import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { getPublicKey, Relay, finalizeEvent, SimplePool } from 'nostr-tools';
+import { mergeNostrTags, parseNostrEntities } from './nostr.entities';
 
 import WebSocket from 'ws';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
@@ -177,11 +178,13 @@ export class NostrProvider extends SocialAbstract implements SocialProvider {
     const { password } = AuthService.verifyJWT(accessToken) as any;
     const [firstPost] = postDetails;
 
+    const parsed = parseNostrEntities(this.buildContent(firstPost));
+
     const textEvent = finalizeEvent(
       {
         kind: 1, // Text note
-        content: this.buildContent(firstPost),
-        tags: [],
+        content: parsed.content,
+        tags: parsed.tags,
         created_at: Math.floor(Date.now() / 1000),
       },
       this.secretKey(password)
@@ -211,14 +214,19 @@ export class NostrProvider extends SocialAbstract implements SocialProvider {
     const [commentPost] = postDetails;
     const replyToId = lastCommentId || postId;
 
+    const parsed = parseNostrEntities(this.buildContent(commentPost));
+
     const textEvent = finalizeEvent(
       {
         kind: 1, // Text note
-        content: this.buildContent(commentPost),
-        tags: [
-          ['e', replyToId, '', 'reply'],
-          ['p', id],
-        ],
+        content: parsed.content,
+        tags: mergeNostrTags(
+          [
+            ['e', replyToId, '', 'reply'],
+            ['p', id],
+          ],
+          parsed.tags
+        ),
         created_at: Math.floor(Date.now() / 1000),
       },
       this.secretKey(password)
